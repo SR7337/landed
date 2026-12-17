@@ -16,6 +16,46 @@ const GLOBAL_STORES = [
   'amazon us', 'ubuy', 'desertcart', 'wish', 'stockx', 'farfetch', 'asos', 'strawberrynet',
 ];
 
+async function readRequestBody(req) {
+  if (req.body && typeof req.body === 'object' && !Buffer.isBuffer(req.body)) {
+    return req.body;
+  }
+  if (typeof req.body === 'string') {
+    try {
+      return JSON.parse(req.body);
+    } catch {
+      return {};
+    }
+  }
+  if (Buffer.isBuffer(req.body)) {
+    try {
+      return JSON.parse(req.body.toString('utf8'));
+    } catch {
+      return {};
+    }
+  }
+  // Raw IncomingMessage stream fallback (some Node/Vercel configs)
+  try {
+    const chunks = [];
+    for await (const chunk of req) {
+      chunks.push(chunk);
+    }
+    const raw = Buffer.concat(chunks).toString('utf8').trim();
+    return raw ? JSON.parse(raw) : {};
+  } catch {
+    return {};
+  }
+}
+
+async function safeJson(resp) {
+  const text = await resp.text();
+  try {
+    return JSON.parse(text);
+  } catch {
+    return { _raw: text.slice(0, 240) };
+  }
+}
+
 function classifyTier(storeName = '', defaultRegion = 'au') {
   const lower = String(storeName).toLowerCase();
   if (lower.includes('amazon')) {
@@ -50,6 +90,64 @@ function parseShoppingPrice(rawPrice, expectedRegion) {
   };
 }
 
+async function testSerper(apiKey) {
+  const resp = await fetch('https://google.serper.dev/shopping', {
+    method: 'POST',
+    headers: {
+      'X-API-KEY': apiKey,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ q: 'Sony WH-1000XM5', gl: 'au', hl: 'en', num: 3 }),
+    signal: AbortSignal.timeout(10000),
+  });
+  const data = await safeJson(resp);
+  if (!resp.ok) {
+    const msg = data?.message || data?.error || `Serper returned HTTP ${resp.status}`;
+    const err = new Error(msg);
+    err.status = resp.status;
+    err.isAuth = resp.status === 401 || resp.status === 403 || /unauthorized|invalid|key/i.test(msg);
+    throw err;
+  }
+  const count = Array.isArray(data?.shopping) ? data.shopping.length : 0;
+  return {
+    provider: 'serper',
+    message: `Connected to Serper.dev (${count} live AU listings returned)`,
+  };
+}
+
+async function testSerpApi(apiKey) {
+  // Uses SerpApi's free, instant Account API (0 search credits used, <300ms response)
+  const resp = await fetch(
+    `https://serpapi.com/account.json?api_key=${encodeURIComponent(apiKey)}`,
+    {
+      headers: { Accept: 'application/json' },
+      signal: AbortSignal.timeout(10000),
+    }
+  );
+  const data = await safeJson(resp);
+  if (!resp.ok || data?.error) {
+    const msg = data?.error || `SerpApi returned HTTP ${resp.status}`;
+    const err = new Error(msg);
+    err.status = resp.status;
+    err.isAuth = resp.status === 401 || resp.status === 403 || /invalid api key|unauthorized/i.test(msg);
+    throw err;
+  }
+  const plan = data?.plan_name || 'SerpApi';
+  const left = data?.total_searches_left ?? data?.plan_searches_left;
+  const status = String(data?.account_status || '');
+  if (Number.isFinite(Number(left)) && Number(left) <= 0) {
+    throw new Error(
+      `SerpApi key is valid (${plan}), but 0 searches left — check email/phone verification on serpapi.com/dashboard`
+    );
+  }
+  const quotaStr = Number.isFinite(Number(left)) ? ` · ${left} searches left` : '';
+  const statusNote = status && /verify|confirm|pending/i.test(status) ? ` (${status})` : '';
+  return {
+    provider: 'serpapi',
+    message: `Connected to SerpApi (${plan}${quotaStr})${statusNote}`,
+  };
+}
+
 async function querySerper(q, gl, apiKey) {
   const resp = await fetch('https://google.serper.dev/shopping', {
     method: 'POST',
@@ -58,11 +156,11 @@ async function querySerper(q, gl, apiKey) {
       'Content-Type': 'application/json',
     },
     body: JSON.stringify({ q, gl, hl: 'en', num: 10 }),
-    signal: AbortSignal.timeout(10000),
+    signal: AbortSignal.timeout(12000),
   });
-  const data = await resp.json();
+  const data = await safeJson(resp);
   if (!resp.ok) {
-    throw new Error(data?.message || `Serper returned HTTP ${resp.status}`);
+    throw new Error(data?.message || data?.error || `Serper returned HTTP ${resp.status}`);
   }
   return (data.shopping || []).map((item) => ({
     title: item.title || '',
@@ -80,13 +178,15 @@ async function querySerpApi(q, gl, apiKey) {
     q,
     gl,
     hl: 'en',
+    google_domain: gl === 'in' ? 'google.co.in' : 'google.com.au',
     num: '10',
     api_key: apiKey,
   });
   const resp = await fetch(`https://serpapi.com/search.json?${params.toString()}`, {
-    signal: AbortSignal.timeout(12000),
+    headers: { Accept: 'application/json' },
+    signal: AbortSignal.timeout(20000),
   });
-  const data = await resp.json();
+  const data = await safeJson(resp);
   if (!resp.ok || data?.error) {
     throw new Error(data?.error || `SerpApi returned HTTP ${resp.status}`);
   }
@@ -94,7 +194,7 @@ async function querySerpApi(q, gl, apiKey) {
     title: item.title || '',
     store: item.source || 'Merchant',
     rawPrice: item.extracted_price ?? item.price,
-    url: item.link || item.product_link || '',
+    url: item.product_link || item.link || '',
     delivery: item.delivery || '',
     rating: item.rating || null,
   }));
@@ -161,38 +261,62 @@ export default async function handler(req, res) {
     return res.status(405).json({ ok: false, error: 'Method not allowed' });
   }
 
+  const body = await readRequestBody(req);
   const {
     query = '',
     provider = 'serper',
     apiKey: clientKey = '',
     audToInr = 55.5,
     test = false,
-  } = req.body || {};
+  } = body;
 
   const selectedProvider = provider === 'serpapi' ? 'serpapi' : 'serper';
   const apiKey = String(
     clientKey || (selectedProvider === 'serpapi' ? process.env.SERPAPI_KEY : process.env.SERPER_API_KEY) || ''
-  ).trim();
+  )
+    .trim()
+    .replace(/^["']|["']$/g, '');
 
   if (!apiKey) {
     return res.status(400).json({
       ok: false,
-      error: `Missing ${selectedProvider === 'serpapi' ? 'SerpApi' : 'Serper.dev'} API key.`,
+      error: `Missing ${selectedProvider === 'serpapi' ? 'SerpApi' : 'Serper.dev'} API key. Paste your key from the dashboard first.`,
     });
   }
 
-  const runQuery = selectedProvider === 'serpapi' ? querySerpApi : querySerper;
-
+  // Test Connection: verify selected provider, and if auth fails, auto-check the other provider (Serper <-> SerpApi)!
   if (test) {
+    const primaryTest = selectedProvider === 'serpapi' ? testSerpApi : testSerper;
+    const alternateTest = selectedProvider === 'serpapi' ? testSerper : testSerpApi;
+
     try {
-      const sample = await runQuery('Sony WH-1000XM5', 'au', apiKey);
+      const ok = await primaryTest(apiKey);
       return res.status(200).json({
         ok: true,
-        provider: selectedProvider,
-        message: `Connected (${sample.length} AU listings returned)`,
+        provider: ok.provider,
+        switchedProvider: false,
+        message: ok.message,
       });
-    } catch (err) {
-      return res.status(400).json({ ok: false, error: err.message });
+    } catch (primaryErr) {
+      // Automatically try the other provider in case user pasted a SerpApi key under Serper.dev (or vice-versa)
+      try {
+        const altOk = await alternateTest(apiKey);
+        return res.status(200).json({
+          ok: true,
+          provider: altOk.provider,
+          switchedProvider: true,
+          message: `${altOk.message} — auto-switched provider!`,
+        });
+      } catch {
+        const hint =
+          selectedProvider === 'serpapi'
+            ? 'Double-check your Private API Key at serpapi.com/manage-api-key (and verify your email/phone if prompted by SerpApi).'
+            : 'Double-check your API Key at serper.dev/api-keys (note: SerpApi keys only work when Provider is set to SerpApi).';
+        return res.status(400).json({
+          ok: false,
+          error: `${primaryErr.message}. ${hint}`,
+        });
+      }
     }
   }
 
@@ -200,6 +324,8 @@ export default async function handler(req, res) {
   if (!cleanQuery) {
     return res.status(400).json({ ok: false, error: 'Query is required.' });
   }
+
+  const runQuery = selectedProvider === 'serpapi' ? querySerpApi : querySerper;
 
   const [auRes, inRes, globalRes] = await Promise.allSettled([
     runQuery(cleanQuery, 'au', apiKey),

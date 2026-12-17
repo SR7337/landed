@@ -8,7 +8,7 @@ import {
   CATEGORY_DEFAULTS,
   detectCategory,
   findBenchmark,
-} from './data.js?v=2';
+} from './data.js?v=3';
 
 export function isUrlInput(input = '') {
   const trimmed = String(input).trim();
@@ -396,31 +396,50 @@ export async function runGeminiEngine({ query, category, audToInr, apiKey, test 
 // ENGINE 3: GOOGLE SHOPPING API (Serper.dev or SerpApi — Optional Free Key)
 // =========================================================================
 export async function runShoppingEngine({ query, provider = 'serper', apiKey, audToInr, test = false }) {
-  if (!apiKey) return { ok: false, skipped: true, error: 'No Shopping API key configured' };
+  const cleanKey = String(apiKey || '').trim().replace(/^["']|["']$/g, '');
+  if (!cleanKey) return { ok: false, skipped: true, error: 'Please paste your API key first.' };
+
+  let backendUnreachable = false;
 
   try {
     const resp = await fetch('/api/shopping', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ query, provider, apiKey, audToInr, test }),
-      signal: AbortSignal.timeout(15000),
+      body: JSON.stringify({ query, provider, apiKey: cleanKey, audToInr, test }),
+      signal: AbortSignal.timeout(22000),
     });
-    if (resp.status !== 404 && resp.status !== 405) {
-      return await resp.json();
+
+    if (resp.status === 404 || resp.status === 405) {
+      backendUnreachable = true;
+    } else {
+      const text = await resp.text();
+      try {
+        return JSON.parse(text);
+      } catch {
+        return {
+          ok: false,
+          error: `Server returned HTTP ${resp.status} (${text.slice(0, 120) || 'non-JSON response'})`,
+        };
+      }
     }
   } catch (err) {
     if (err.name === 'TimeoutError') {
-      return { ok: false, error: 'Google Shopping search timed out.' };
+      return { ok: false, error: 'Google Shopping request timed out. Please try again.' };
     }
+    backendUnreachable = true;
   }
 
-  // Direct CORS fallback for Serper.dev
+  if (!backendUnreachable) {
+    return { ok: false, error: 'Unexpected error calling /api/shopping.' };
+  }
+
+  // Direct CORS fallback for Serper.dev when hosted without a backend
   if (provider === 'serper') {
     try {
       const fetchSerper = async (q, gl) => {
         const r = await fetch('https://google.serper.dev/shopping', {
           method: 'POST',
-          headers: { 'X-API-KEY': apiKey, 'Content-Type': 'application/json' },
+          headers: { 'X-API-KEY': cleanKey, 'Content-Type': 'application/json' },
           body: JSON.stringify({ q, gl, hl: 'en', num: 8 }),
         });
         const j = await r.json();
@@ -429,7 +448,7 @@ export async function runShoppingEngine({ query, provider = 'serper', apiKey, au
       };
       if (test) {
         const sample = await fetchSerper('Sony WH-1000XM5', 'au');
-        return { ok: true, provider: 'serper', message: `Connected (${sample.length} AU results)` };
+        return { ok: true, provider: 'serper', message: `Connected to Serper.dev (${sample.length} AU results)` };
       }
       const [au, ind, glb] = await Promise.allSettled([
         fetchSerper(query, 'au'),

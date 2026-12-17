@@ -10,7 +10,7 @@ import {
   TIER_LABELS,
   detectCategory,
   resolveQuoteUrl,
-} from './data.js?v=2';
+} from './data.js?v=3';
 import {
   extractFirstUrl,
   extractProductFromUrl,
@@ -19,7 +19,7 @@ import {
   runBuiltinEngine,
   runGeminiEngine,
   runShoppingEngine,
-} from './engines.js?v=2';
+} from './engines.js?v=3';
 
 const STORAGE_KEYS = {
   SETTINGS: 'landed_settings_v1',
@@ -1170,8 +1170,18 @@ function renderEnginesTab() {
   gemPill.className = `status-pill ${state.settings.geminiKey ? 'on' : 'optional'}`;
 
   // Shopping status
-  document.getElementById('shopping-provider-select').value =
-    state.settings.shoppingProvider || 'serper';
+  const activeShopProvider = state.settings.shoppingProvider || 'serper';
+  document.getElementById('shopping-provider-select').value = activeShopProvider;
+  const shopLink = document.getElementById('shopping-provider-link');
+  if (shopLink) {
+    if (activeShopProvider === 'serpapi') {
+      shopLink.href = 'https://serpapi.com/manage-api-key';
+      shopLink.textContent = 'Get SerpApi Key ↗';
+    } else {
+      shopLink.href = 'https://serper.dev/api-keys';
+      shopLink.textContent = 'Get Serper Key ↗';
+    }
+  }
   const shopInput = document.getElementById('shopping-key-input');
   if (document.activeElement !== shopInput) shopInput.value = state.settings.shoppingKey || '';
   const shopPill = document.getElementById('shopping-status-pill');
@@ -1670,11 +1680,16 @@ function wireEvents() {
     showToast(state.settings.geminiKey ? 'Gemini key saved locally' : 'Gemini key cleared');
   });
   document.getElementById('test-gemini-btn').addEventListener('click', async () => {
-    const key = gemInput.value.trim();
+    const key = gemInput.value.trim().replace(/^["']|["']$/g, '');
     const msgEl = document.getElementById('gemini-test-msg');
     msgEl.className = 'test-msg';
     msgEl.textContent = 'Testing Gemini 2.5 Flash…';
     const res = await runGeminiEngine({ apiKey: key, test: true });
+    if (res.ok && key) {
+      state.settings.geminiKey = key;
+      saveSettings();
+      renderEnginesTab();
+    }
     msgEl.className = `test-msg ${res.ok ? 'ok' : 'err'}`;
     msgEl.textContent = res.ok ? `✓ ${res.message}` : `✕ ${res.error}`;
   });
@@ -1685,6 +1700,7 @@ function wireEvents() {
   shopProvider.addEventListener('change', () => {
     state.settings.shoppingProvider = shopProvider.value;
     saveSettings();
+    renderEnginesTab();
   });
   document.getElementById('toggle-shopping-vis').addEventListener('click', (e) => {
     const isPw = shopInput.type === 'password';
@@ -1693,21 +1709,30 @@ function wireEvents() {
   });
   document.getElementById('save-shopping-btn').addEventListener('click', () => {
     state.settings.shoppingProvider = shopProvider.value;
-    state.settings.shoppingKey = shopInput.value.trim();
+    state.settings.shoppingKey = shopInput.value.trim().replace(/^["']|["']$/g, '');
     saveSettings();
     renderEnginesTab();
     showToast(state.settings.shoppingKey ? 'Shopping key saved locally' : 'Shopping key cleared');
   });
   document.getElementById('test-shopping-btn').addEventListener('click', async () => {
-    const key = shopInput.value.trim();
+    const key = shopInput.value.trim().replace(/^["']|["']$/g, '');
     const msgEl = document.getElementById('shopping-test-msg');
     msgEl.className = 'test-msg';
-    msgEl.textContent = `Testing ${shopProvider.value}…`;
+    msgEl.textContent = `Testing ${shopProvider.value === 'serpapi' ? 'SerpApi' : 'Serper.dev'}…`;
     const res = await runShoppingEngine({
       provider: shopProvider.value,
       apiKey: key,
       test: true,
     });
+    if (res.ok && key) {
+      if (res.provider) {
+        shopProvider.value = res.provider;
+        state.settings.shoppingProvider = res.provider;
+      }
+      state.settings.shoppingKey = key;
+      saveSettings();
+      renderEnginesTab();
+    }
     msgEl.className = `test-msg ${res.ok ? 'ok' : 'err'}`;
     msgEl.textContent = res.ok ? `✓ ${res.message}` : `✕ ${res.error}`;
   });

@@ -19,6 +19,24 @@ function extractJsonBlock(text = '') {
   }
 }
 
+async function readRequestBody(req) {
+  if (req.body && typeof req.body === 'object' && !Buffer.isBuffer(req.body)) return req.body;
+  if (typeof req.body === 'string') {
+    try { return JSON.parse(req.body); } catch { return {}; }
+  }
+  if (Buffer.isBuffer(req.body)) {
+    try { return JSON.parse(req.body.toString('utf8')); } catch { return {}; }
+  }
+  try {
+    const chunks = [];
+    for await (const c of req) chunks.push(c);
+    const raw = Buffer.concat(chunks).toString('utf8').trim();
+    return raw ? JSON.parse(raw) : {};
+  } catch {
+    return {};
+  }
+}
+
 export default async function handler(req, res) {
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
@@ -31,6 +49,7 @@ export default async function handler(req, res) {
     return res.status(405).json({ ok: false, error: 'Method not allowed' });
   }
 
+  const body = await readRequestBody(req);
   const {
     query = '',
     category = 'auto',
@@ -38,9 +57,11 @@ export default async function handler(req, res) {
     apiKey: clientKey = '',
     test = false,
     extractedContext = null,
-  } = req.body || {};
+  } = body;
 
-  const apiKey = String(clientKey || process.env.GEMINI_API_KEY || '').trim();
+  const apiKey = String(clientKey || process.env.GEMINI_API_KEY || '')
+    .trim()
+    .replace(/^["']|["']$/g, '');
   if (!apiKey) {
     return res.status(400).json({
       ok: false,

@@ -1,12 +1,12 @@
 // public/sw.js — Landed PWA Service Worker
-const CACHE_NAME = 'landed-shell-v3';
+const CACHE_NAME = 'landed-shell-v4';
 const APP_SHELL = [
   '/',
   '/index.html',
-  '/css/styles.css?v=2',
-  '/js/data.js?v=2',
-  '/js/engines.js?v=2',
-  '/js/app.js?v=2',
+  '/css/styles.css?v=3',
+  '/js/data.js?v=3',
+  '/js/engines.js?v=3',
+  '/js/app.js?v=3',
   '/manifest.webmanifest',
   '/icons/icon.svg',
   '/icons/icon-192.png',
