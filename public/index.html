@@ -18,7 +18,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
 
-  <link rel="stylesheet" href="/css/styles.css" />
+  <link rel="stylesheet" href="/css/styles.css?v=2" />
 </head>
 <body>
   <!-- Single-Line Sticky Header -->
@@ -117,6 +117,7 @@
                 <span id="badge-au-best" class="pill-tag best hidden">Cheapest</span>
               </div>
               <div id="sub-au" class="price-sub-line">Retail AUD</div>
+              <a id="link-au" class="price-store-link hidden" href="#" target="_blank" rel="noopener noreferrer">Open store ↗</a>
             </div>
             <div class="price-input-box">
               <span class="currency-prefix">A$</span>
@@ -132,6 +133,7 @@
                 <span id="badge-in-best" class="pill-tag best hidden">Cheapest</span>
               </div>
               <div id="sub-in" class="price-sub-line">Landed AUD after card FX fee</div>
+              <a id="link-in" class="price-store-link hidden" href="#" target="_blank" rel="noopener noreferrer">Open store ↗</a>
             </div>
             <div class="price-input-box">
               <span class="currency-prefix">₹</span>
@@ -147,6 +149,7 @@
                 <span id="badge-global-best" class="pill-tag best hidden">Cheapest</span>
               </div>
               <div id="sub-global" class="price-sub-line">Ships to AU address (GST incl. ≤ A$1k)</div>
+              <a id="link-global" class="price-store-link hidden" href="#" target="_blank" rel="noopener noreferrer">Open store ↗</a>
             </div>
             <div class="price-input-box">
               <span class="currency-prefix">A$</span>
@@ -176,7 +179,7 @@
         <div class="card-header">
           <div>
             <h2 class="card-title">Where It’s Cheapest</h2>
-            <p class="card-sub">Ranked lowest → highest landed AUD</p>
+            <p class="card-sub">Tap any price to open that store · Ranked lowest → highest landed AUD</p>
           </div>
           <button type="button" id="toggle-add-quote-btn" class="btn btn-secondary btn-sm">+ Add Quote</button>
         </div>
@@ -212,9 +215,15 @@
               <input id="aq-price" type="number" inputmode="decimal" step="any" min="0.01" placeholder="4500" required />
             </div>
           </div>
-          <div class="field">
-            <label for="aq-note">Note (optional)</label>
-            <input id="aq-note" type="text" placeholder="e.g. Cash quote, includes GST bill" />
+          <div class="form-grid-2">
+            <div class="field">
+              <label for="aq-url">Website Link (optional)</label>
+              <input id="aq-url" type="url" placeholder="https://…" />
+            </div>
+            <div class="field">
+              <label for="aq-note">Note (optional)</label>
+              <input id="aq-note" type="text" placeholder="e.g. Cash quote, GST bill" />
+            </div>
           </div>
           <div class="key-actions-row">
             <button type="submit" class="btn btn-primary btn-sm">Add to Ranking</button>
@@ -594,6 +603,6 @@
   <!-- Toast Notification -->
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
-  <script type="module" src="/js/app.js"></script>
+  <script type="module" src="/js/app.js?v=2"></script>
 </body>
 </html>

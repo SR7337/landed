@@ -115,7 +115,7 @@ Return ONLY a valid JSON object wrapped in \`\`\`json ... \`\`\` with this exact
       "price": 199,
       "currency": "AUD",
       "note": "In-stock AU retail, full ACL warranty",
-      "url": ""
+      "url": "https://www.jbhifi.com.au/..."
     },
     {
       "store": "Amazon India",
@@ -124,7 +124,7 @@ Return ONLY a valid JSON object wrapped in \`\`\`json ... \`\`\` with this exact
       "price": 8999,
       "currency": "INR",
       "note": "Appario / authorised seller",
-      "url": ""
+      "url": "https://www.amazon.in/..."
     },
     {
       "store": "Local Shop / Market (IN)",
@@ -142,7 +142,7 @@ Return ONLY a valid JSON object wrapped in \`\`\`json ... \`\`\` with this exact
       "price": 115,
       "currency": "AUD",
       "note": "Ships to AU address (restricted in India)",
-      "url": ""
+      "url": "https://www.aliexpress.com/..."
     }
   ],
   "travelChecks": {
@@ -153,7 +153,7 @@ Return ONLY a valid JSON object wrapped in \`\`\`json ... \`\`\` with this exact
   }
 }
 
-Include 5 to 9 realistic, grounded quotes spanning AU, India (including at least 1 local shop/clinic estimate where relevant), and AliExpress/Global (if physical goods). Every numeric price must be a plain number without symbols. Use null if unavailable in a region.`;
+Include 5 to 9 realistic, grounded quotes spanning AU, India (including at least 1 local shop/clinic estimate where relevant), and AliExpress/Global (if physical goods). For each quote's "url", include the real direct https:// product or store page URL where you found that exact price (or "" if offline/unavailable). Every numeric price must be a plain number without symbols. Use null if unavailable in a region.`;
 
   try {
     const resp = await fetch(`${GEMINI_ENDPOINT}?key=${encodeURIComponent(apiKey)}`, {
@@ -203,6 +203,23 @@ Include 5 to 9 realistic, grounded quotes spanning AU, India (including at least
         error: 'Gemini returned an unstructured reply. Try again or refine the search term.',
         rawText: text.slice(0, 500),
         sources,
+      });
+    }
+
+    // Backfill quote URLs from grounded search sources when store name matches a source title/domain
+    if (Array.isArray(parsed.quotes) && sources.length > 0) {
+      parsed.quotes = parsed.quotes.map((q) => {
+        if (q.url && /^https?:\/\//i.test(String(q.url))) return q;
+        const tokens = String(q.store || '')
+          .toLowerCase()
+          .replace(/[^a-z0-9\s]/g, ' ')
+          .split(/\s+/)
+          .filter((t) => t.length >= 3 && !['the', 'india', 'australia', 'store', 'official', 'local', 'shop'].includes(t));
+        const matchedSource = sources.find((s) => {
+          const hay = `${s.title} ${s.url}`.toLowerCase();
+          return tokens.some((t) => hay.includes(t));
+        });
+        return matchedSource ? { ...q, url: matchedSource.url } : q;
       });
     }
 

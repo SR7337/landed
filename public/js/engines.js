@@ -8,7 +8,7 @@ import {
   CATEGORY_DEFAULTS,
   detectCategory,
   findBenchmark,
-} from './data.js';
+} from './data.js?v=2';
 
 export function isUrlInput(input = '') {
   const trimmed = String(input).trim();
@@ -348,7 +348,7 @@ export async function runGeminiEngine({ query, category, audToInr, apiKey, test 
     }
   }
 
-  const prompt = `Search live prices for "${query}" across Australia (AUD), India (INR, incl. Amazon IN, Flipkart, major chains, local shops), and AliExpress/Global shipped to Australia (AUD). Live FX: 1 AUD = ${Number(audToInr).toFixed(2)} INR. Return ONLY JSON in \`\`\`json ... \`\`\` with keys: normalizedName, detectedCategory (electronics|clothing|skincare|services), isService, summary, prices { auAud, inInr, globalAud }, quotes [{ store, region (au|in|global), tier (amazon|major|local|global), price, currency (AUD|INR), note, url }], travelChecks { warranty, compatibility, customs, authenticity }.`;
+  const prompt = `Search live prices for "${query}" across Australia (AUD), India (INR, incl. Amazon IN, Flipkart, major chains, local shops), and AliExpress/Global shipped to Australia (AUD). Live FX: 1 AUD = ${Number(audToInr).toFixed(2)} INR. Return ONLY JSON in \`\`\`json ... \`\`\` with keys: normalizedName, detectedCategory (electronics|clothing|skincare|services), isService, summary, prices { auAud, inInr, globalAud }, quotes [{ store, region (au|in|global), tier (amazon|major|local|global), price, currency (AUD|INR), note, url (direct https:// product/store URL where price matches) }], travelChecks { warranty, compatibility, customs, authenticity }.`;
 
   try {
     const resp = await fetch(endpoint, {
@@ -371,6 +371,21 @@ export async function runGeminiEngine({ query, category, audToInr, apiKey, test 
       .map((c) => ({ title: c.web.title || c.web.uri, url: c.web.uri }))
       .slice(0, 8);
     if (!parsed) return { ok: false, error: 'Could not parse structured Gemini response.', sources };
+    if (Array.isArray(parsed.quotes) && sources.length > 0) {
+      parsed.quotes = parsed.quotes.map((q) => {
+        if (q.url && /^https?:\/\//i.test(String(q.url))) return q;
+        const tokens = String(q.store || '')
+          .toLowerCase()
+          .replace(/[^a-z0-9\s]/g, ' ')
+          .split(/\s+/)
+          .filter((t) => t.length >= 3 && !['the', 'india', 'australia', 'store', 'official', 'local', 'shop'].includes(t));
+        const matched = sources.find((s) => {
+          const hay = `${s.title} ${s.url}`.toLowerCase();
+          return tokens.some((t) => hay.includes(t));
+        });
+        return matched ? { ...q, url: matched.url } : q;
+      });
+    }
     return { ok: true, model: 'gemini-2.5-flash', data: parsed, sources };
   } catch (err) {
     return { ok: false, error: err.message };

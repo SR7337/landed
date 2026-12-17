@@ -113,7 +113,7 @@ async function serveStatic(req, res, pathname) {
     if (cleanPath === '/sw.js') {
       headers['Cache-Control'] = 'no-cache, no-store, must-revalidate';
       headers['Service-Worker-Allowed'] = '/';
-    } else if (ext === '.html') {
+    } else if (ext === '.html' || ext === '.js' || ext === '.css') {
       headers['Cache-Control'] = 'no-cache';
     } else {
       headers['Cache-Control'] = 'public, max-age=3600';

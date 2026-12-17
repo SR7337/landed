@@ -1,12 +1,12 @@
 // public/sw.js — Landed PWA Service Worker
-const CACHE_NAME = 'landed-shell-v1';
+const CACHE_NAME = 'landed-shell-v3';
 const APP_SHELL = [
   '/',
   '/index.html',
-  '/css/styles.css',
-  '/js/data.js',
-  '/js/engines.js',
-  '/js/app.js',
+  '/css/styles.css?v=2',
+  '/js/data.js?v=2',
+  '/js/engines.js?v=2',
+  '/js/app.js?v=2',
   '/manifest.webmanifest',
   '/icons/icon.svg',
   '/icons/icon-192.png',
@@ -52,7 +52,7 @@ self.addEventListener('fetch', (event) => {
   // Only cache same-origin requests
   if (url.origin !== self.location.origin) return;
 
-  // Navigation requests (including Web Share Target GET /?url=...) -> serve index.html
+  // Navigation requests (including Web Share Target GET /?url=...) -> network-first, offline fallback
   if (request.mode === 'navigate') {
     event.respondWith(
       fetch(request)
@@ -68,19 +68,16 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Static assets: stale-while-revalidate
+  // Static app code & styles: network-first with cache fallback so updates apply immediately while staying offline-capable
   event.respondWith(
-    caches.match(request).then((cached) => {
-      const networkFetch = fetch(request)
-        .then((resp) => {
-          if (resp && resp.status === 200) {
-            const clone = resp.clone();
-            caches.open(CACHE_NAME).then((cache) => cache.put(request, clone));
-          }
-          return resp;
-        })
-        .catch(() => cached);
-      return cached || networkFetch;
-    })
+    fetch(request)
+      .then((resp) => {
+        if (resp && resp.status === 200) {
+          const clone = resp.clone();
+          caches.open(CACHE_NAME).then((cache) => cache.put(request, clone));
+        }
+        return resp;
+      })
+      .catch(() => caches.match(request))
   );
 });

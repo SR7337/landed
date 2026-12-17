@@ -512,3 +512,69 @@ export function findBenchmark(query = '') {
 
   return bestScore >= 14 ? best : null;
 }
+
+const STORE_URL_BUILDERS = [
+  { match: /amazon\s*au|amazon\.com\.au/i, build: (q) => `https://www.amazon.com.au/s?k=${encodeURIComponent(q)}` },
+  { match: /amazon\s*(india|in)|amazon\.in/i, build: (q) => `https://www.amazon.in/s?k=${encodeURIComponent(q)}` },
+  { match: /amazon\s*us|amazon\.com/i, build: (q) => `https://www.amazon.com/s?k=${encodeURIComponent(q)}` },
+  { match: /jb\s*hi-?fi/i, build: (q) => `https://www.jbhifi.com.au/search?query=${encodeURIComponent(q)}` },
+  { match: /officeworks/i, build: (q) => `https://www.officeworks.com.au/shop/officeworks/search?q=${encodeURIComponent(q)}` },
+  { match: /chemist\s*warehouse/i, build: (q) => `https://www.chemistwarehouse.com.au/search?searchtext=${encodeURIComponent(q)}` },
+  { match: /the\s*iconic/i, build: (q) => `https://www.theiconic.com.au/catalog/?q=${encodeURIComponent(q)}` },
+  { match: /rebel\s*sport/i, build: (q) => `https://www.rebelsport.com.au/search?q=${encodeURIComponent(q)}` },
+  { match: /myer/i, build: (q) => `https://www.myer.com.au/search?query=${encodeURIComponent(q)}` },
+  { match: /staticice/i, build: (q) => `https://www.staticice.com.au/cgi-bin/search.cgi?q=${encodeURIComponent(q)}` },
+  { match: /apple\s*(au|australia)/i, build: (q) => `https://www.apple.com/au/search/${encodeURIComponent(q)}` },
+  { match: /apple\s*(in|india)/i, build: (q) => `https://www.apple.com/in/search/${encodeURIComponent(q)}` },
+  { match: /specsavers/i, build: () => 'https://www.specsavers.com.au/glasses' },
+  { match: /oscar\s*wylee/i, build: () => 'https://www.oscarwylee.com.au/glasses' },
+  { match: /m\.?j\.?\s*bale|peter\s*jackson/i, build: (q) => `https://www.mjbale.com/search?q=${encodeURIComponent(q)}` },
+  { match: /bupa|pacific\s*smiles/i, build: () => 'https://www.bupadental.com.au/' },
+  { match: /flipkart/i, build: (q) => `https://www.flipkart.com/search?q=${encodeURIComponent(q)}` },
+  { match: /croma/i, build: (q) => `https://www.croma.com/searchB?q=${encodeURIComponent(q)}%3Arelevance` },
+  { match: /reliance\s*digital/i, build: (q) => `https://www.reliancedigital.in/search?q=${encodeURIComponent(q)}` },
+  { match: /nykaa/i, build: (q) => `https://www.nykaa.com/search/result/?q=${encodeURIComponent(q)}` },
+  { match: /1mg|tata\s*1mg/i, build: (q) => `https://www.1mg.com/search/all?name=${encodeURIComponent(q)}` },
+  { match: /apollo/i, build: (q) => `https://www.apollopharmacy.in/search-medicines/${encodeURIComponent(q)}` },
+  { match: /myntra/i, build: (q) => `https://www.myntra.com/${encodeURIComponent(q.toLowerCase().replace(/\s+/g, '-'))}` },
+  { match: /ajio/i, build: (q) => `https://www.ajio.com/search/?text=${encodeURIComponent(q)}` },
+  { match: /lenskart/i, build: (q) => `https://www.lenskart.com/search?q=${encodeURIComponent(q)}` },
+  { match: /titan\s*eye/i, build: (q) => `https://www.titaneyeplus.com/catalogsearch/result/?q=${encodeURIComponent(q)}` },
+  { match: /raymond/i, build: (q) => `https://www.myraymond.com/search?q=${encodeURIComponent(q)}` },
+  { match: /linen\s*club/i, build: (q) => `https://www.linenclub.com/catalogsearch/result/?q=${encodeURIComponent(q)}` },
+  { match: /clove\s*dental|sabka\s*dentist|dental\s*clinic/i, build: (q) => `https://www.practo.com/search/doctors?q=${encodeURIComponent(q || 'dentist')}` },
+  { match: /practo/i, build: (q) => `https://www.practo.com/search/doctors?q=${encodeURIComponent(q)}` },
+  { match: /blinkit/i, build: (q) => `https://blinkit.com/s/?q=${encodeURIComponent(q)}` },
+  { match: /indiamart/i, build: (q) => `https://dir.indiamart.com/search.mp?ss=${encodeURIComponent(q)}` },
+  { match: /aliexpress/i, build: (q) => `https://www.aliexpress.com/wholesale?SearchText=${encodeURIComponent(q)}` },
+  { match: /temu/i, build: (q) => `https://www.temu.com/search_result.html?search_key=${encodeURIComponent(q)}` },
+  { match: /ebay\s*au|ebay/i, build: (q) => `https://www.ebay.com.au/sch/i.html?_nkw=${encodeURIComponent(q)}` },
+  { match: /iherb/i, build: (q) => `https://au.iherb.com/search?kw=${encodeURIComponent(q)}` },
+  { match: /zenni/i, build: () => 'https://www.zennioptical.com/' },
+  { match: /youtube|spotify/i, build: (q) => `https://www.google.com/search?q=${encodeURIComponent(q + ' price')}` },
+];
+
+export function resolveQuoteUrl(quote, query = '') {
+  if (quote?.url && /^https?:\/\//i.test(String(quote.url).trim())) {
+    return { url: String(quote.url).trim(), isDirect: true };
+  }
+
+  const store = String(quote?.store || '').trim();
+  const cleanQuery = String(query || '').trim();
+
+  for (const entry of STORE_URL_BUILDERS) {
+    if (entry.match.test(store)) {
+      return { url: entry.build(cleanQuery || store), isDirect: false };
+    }
+  }
+
+  // Fallback: regional Google search targeting the exact store + product
+  const regionSuffix = quote?.region === 'in' ? 'India' : quote?.region === 'au' ? 'Australia' : '';
+  const searchTerms = [store, cleanQuery, regionSuffix].filter(Boolean).join(' ');
+  const gl = quote?.region === 'in' ? 'in' : 'au';
+  return {
+    url: `https://www.google.com/search?q=${encodeURIComponent(searchTerms)}&gl=${gl}`,
+    isDirect: false,
+  };
+}
+

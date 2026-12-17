@@ -9,7 +9,8 @@ import {
   STORE_LAUNCHERS,
   TIER_LABELS,
   detectCategory,
-} from './data.js';
+  resolveQuoteUrl,
+} from './data.js?v=2';
 import {
   extractFirstUrl,
   extractProductFromUrl,
@@ -18,7 +19,7 @@ import {
   runBuiltinEngine,
   runGeminiEngine,
   runShoppingEngine,
-} from './engines.js';
+} from './engines.js?v=2';
 
 const STORAGE_KEYS = {
   SETTINGS: 'landed_settings_v1',
@@ -69,6 +70,11 @@ const state = {
     auAud: 99,
     inInr: 5499,
     globalAud: 54,
+  },
+  priceLinks: {
+    au: null,
+    in: null,
+    global: null,
   },
   priceSourceLabel: 'Est. Benchmark',
   priceSourceKind: 'est', // 'est' | 'live' | 'custom'
@@ -277,10 +283,59 @@ function computeComparison() {
   };
 }
 
+function findMatchedLinkForRegion(region, currentPrice) {
+  const query = state.query || state.displayName || '';
+  const explicit = state.priceLinks?.[region];
+  if (explicit && explicit.url && (currentPrice == null || Math.abs((explicit.price || 0) - currentPrice) < 0.5)) {
+    return explicit;
+  }
+
+  const regionalQuotes = state.quotes.filter((q) => q.region === region && Number(q.price) > 0);
+  if (regionalQuotes.length > 0) {
+    // Prefer exact price match first, then lowest landed price in that region
+    let match =
+      currentPrice != null
+        ? regionalQuotes.find((q) => Math.abs(Number(q.price) - Number(currentPrice)) < 0.5)
+        : null;
+    if (!match) {
+      match = [...regionalQuotes].sort((a, b) => getQuoteLandedAud(a) - getQuoteLandedAud(b))[0];
+    }
+    if (match) {
+      const resolved = resolveQuoteUrl(match, query);
+      return {
+        store: match.store,
+        url: resolved.url,
+        isDirect: resolved.isDirect,
+        price: Number(match.price),
+      };
+    }
+  }
+
+  // Fallback to top regional store launcher when user entered a manual price without quotes
+  if (currentPrice != null && query) {
+    const fallbackStore = STORE_LAUNCHERS[region]?.[0];
+    if (fallbackStore) {
+      return {
+        store: fallbackStore.name,
+        url: fallbackStore.url(query),
+        isDirect: false,
+        price: currentPrice,
+      };
+    }
+  }
+  return null;
+}
+
 function renderVerdictAndPrices() {
   const c = computeComparison();
   const fx = getEffectiveFx();
   const feePct = Number(state.settings.cardFeePct) || 0;
+
+  const regionLinks = {
+    au: findMatchedLinkForRegion('au', c.auRaw),
+    in: findMatchedLinkForRegion('in', c.inRaw),
+    global: findMatchedLinkForRegion('global', c.globalAud),
+  };
 
   // Verdict card
   const vCard = document.getElementById('verdict-card');
@@ -296,6 +351,11 @@ function renderVerdictAndPrices() {
   if (c.winner) {
     vCard.classList.add(`winner-${c.winner.key}`);
     vKicker.textContent = c.winner.label;
+    const winLink = regionLinks[c.winner.key];
+    const winPriceHtml = winLink?.url
+      ? `<a class="verdict-price-link mono" href="${escapeHtml(winLink.url)}" target="_blank" rel="noopener noreferrer" title="Open ${escapeHtml(winLink.store)}">${fmtAud(c.winner.landedAud)} ↗</a>`
+      : `<strong class="mono">${fmtAud(c.winner.landedAud)}</strong>`;
+
     if (c.compareTarget && c.saveAud >= 0.5) {
       vPctBox.classList.remove('hidden');
       vPctNum.textContent = `${c.savePct}%`;
@@ -305,10 +365,10 @@ function renderVerdictAndPrices() {
           : c.compareTarget.key === 'in'
             ? 'India'
             : 'Global';
-      vSavings.innerHTML = `Cheapest landed at <strong class="mono">${fmtAud(c.winner.landedAud)}</strong> — saves <strong class="mono">${fmtAud(c.saveAud)}</strong> (<span class="mono">${fmtInr(c.saveInr)}</span>) vs ${vsLabel}.`;
+      vSavings.innerHTML = `Cheapest landed at ${winPriceHtml} — saves <strong class="mono">${fmtAud(c.saveAud)}</strong> (<span class="mono">${fmtInr(c.saveInr)}</span>) vs ${vsLabel}.`;
     } else if (c.compareTarget) {
       vPctBox.classList.add('hidden');
-      vSavings.innerHTML = `Essentially tied around <strong class="mono">${fmtAud(c.winner.landedAud)}</strong> — pick based on warranty &amp; luggage space below.`;
+      vSavings.innerHTML = `Essentially tied around ${winPriceHtml} — pick based on warranty &amp; luggage space below.`;
     } else {
       vPctBox.classList.add('hidden');
       vSavings.innerHTML = `Add a second region’s price below (or use 1-tap launchers) to calculate exact AU ↔ IN savings.`;
@@ -365,6 +425,19 @@ function renderVerdictAndPrices() {
     const isWin = c.winner?.key === region;
     document.getElementById(`card-${region}`)?.classList.toggle('is-winner', isWin);
     document.getElementById(`badge-${region}-best`)?.classList.toggle('hidden', !isWin);
+
+    const linkEl = document.getElementById(`link-${region}`);
+    const match = regionLinks[region];
+    if (linkEl) {
+      if (match?.url) {
+        linkEl.href = match.url;
+        linkEl.textContent = `${match.store} ↗`;
+        linkEl.title = `Open ${match.store} in a new tab`;
+        linkEl.classList.remove('hidden');
+      } else {
+        linkEl.classList.add('hidden');
+      }
+    }
   });
 
   // TRS eligibility pill
@@ -435,14 +508,16 @@ function renderLeaderboard() {
     link: 'Pasted Link',
   };
 
+  const activeQuery = state.query || state.displayName || '';
+
   listEl.innerHTML = filtered
     .map((q, idx) => {
       const regionLabel = q.region === 'au' ? 'AU' : q.region === 'in' ? 'IN' : 'Global';
       const nativeStr =
         q.region === 'in' || q.currency === 'INR' ? fmtInr(q.price) : fmtAud(q.price);
-      const storeLink = q.url
-        ? `<a href="${escapeHtml(q.url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(q.store)} ↗</a>`
-        : escapeHtml(q.store);
+      const resolved = resolveQuoteUrl(q, activeQuery);
+      const safeHref = escapeHtml(resolved.url);
+      const storeLink = `<a href="${safeHref}" target="_blank" rel="noopener noreferrer">${escapeHtml(q.store)} ↗</a>`;
 
       return `
         <div class="quote-row ${idx === 0 ? 'rank-1' : ''}">
@@ -454,13 +529,16 @@ function renderLeaderboard() {
                 <span class="region-badge ${q.region}">${regionLabel}</span>
                 <span class="tier-badge">${tierShort[q.tier] || q.tier}</span>
                 <span class="tier-badge">${sourceBadgeMap[q.source] || 'Quote'}</span>
+                ${resolved.isDirect ? '<span class="pill-tag live">Direct Link</span>' : ''}
               </div>
               ${q.note ? `<div class="quote-note">${escapeHtml(q.note)}</div>` : ''}
             </div>
           </div>
           <div class="quote-right">
-            <span class="quote-landed">${fmtAud(q.landedAud)}</span>
-            <span class="quote-native">${nativeStr}</span>
+            <a class="quote-price-link" href="${safeHref}" target="_blank" rel="noopener noreferrer" title="Open ${escapeHtml(q.store)} listing">
+              <span class="quote-landed">${fmtAud(q.landedAud)} <span class="quote-price-arrow" aria-hidden="true">↗</span></span>
+              <span class="quote-native">${nativeStr}</span>
+            </a>
             <button type="button" class="use-price-btn" data-use-quote="${escapeHtml(q.id)}">Use price</button>
           </div>
         </div>
@@ -642,6 +720,7 @@ async function executeComparison(rawInput) {
   state.groundedSources = [];
   state.extractWarnings = [];
   state.tierFilter = 'all';
+  state.priceLinks = { au: null, in: null, global: null };
 
   const noticeEl = document.getElementById('extract-notice');
   noticeEl.classList.add('hidden');
@@ -1297,13 +1376,22 @@ function wireEvents() {
     if (!btn) return;
     const q = state.quotes.find((item) => item.id === btn.dataset.useQuote);
     if (!q) return;
-    if (q.region === 'in' || q.currency === 'INR') {
-      state.prices.inInr = Math.round(Number(q.price));
-    } else if (q.region === 'au') {
-      state.prices.auAud = Number(q.price);
+    const regionKey = q.region === 'in' || q.currency === 'INR' ? 'in' : q.region === 'au' ? 'au' : 'global';
+    const appliedPrice = regionKey === 'in' ? Math.round(Number(q.price)) : Number(q.price);
+    if (regionKey === 'in') {
+      state.prices.inInr = appliedPrice;
+    } else if (regionKey === 'au') {
+      state.prices.auAud = appliedPrice;
     } else {
-      state.prices.globalAud = Number(q.price);
+      state.prices.globalAud = appliedPrice;
     }
+    const resolved = resolveQuoteUrl(q, state.query || state.displayName || '');
+    state.priceLinks[regionKey] = {
+      store: q.store,
+      url: resolved.url,
+      isDirect: resolved.isDirect,
+      price: appliedPrice,
+    };
     state.priceSourceLabel = `Using ${q.store}`;
     state.priceSourceKind = q.source === 'benchmark' ? 'est' : 'live';
     renderVerdictAndPrices();
@@ -1341,8 +1429,16 @@ function wireEvents() {
     const tier = aqTier.value;
     const store = document.getElementById('aq-store').value.trim();
     const price = Number.parseFloat(document.getElementById('aq-price').value);
+    const rawUrl = (document.getElementById('aq-url')?.value || '').trim();
     const note = document.getElementById('aq-note').value.trim();
     if (!store || !Number.isFinite(price) || price <= 0) return;
+
+    const normalizedUrl =
+      rawUrl && /^https?:\/\//i.test(rawUrl)
+        ? rawUrl
+        : rawUrl && /\.[a-z]{2,}/i.test(rawUrl)
+          ? `https://${rawUrl}`
+          : '';
 
     const newQuote = {
       id: `custom-${Date.now()}`,
@@ -1352,18 +1448,22 @@ function wireEvents() {
       price: region === 'in' ? Math.round(price) : Number(price.toFixed(2)),
       currency: region === 'in' ? 'INR' : 'AUD',
       note: note || 'Added manually',
-      url: '',
+      url: normalizedUrl,
       source: 'custom',
     };
     state.quotes.push(newQuote);
 
     // Also update the matching regional card if empty or higher than the new quote
+    const resolved = resolveQuoteUrl(newQuote, state.query || state.displayName || '');
     if (region === 'in' && (!state.prices.inInr || newQuote.price < state.prices.inInr)) {
       state.prices.inInr = newQuote.price;
+      state.priceLinks.in = { store, url: resolved.url, isDirect: resolved.isDirect, price: newQuote.price };
     } else if (region === 'au' && (!state.prices.auAud || newQuote.price < state.prices.auAud)) {
       state.prices.auAud = newQuote.price;
+      state.priceLinks.au = { store, url: resolved.url, isDirect: resolved.isDirect, price: newQuote.price };
     } else if (region === 'global' && (!state.prices.globalAud || newQuote.price < state.prices.globalAud)) {
       state.prices.globalAud = newQuote.price;
+      state.priceLinks.global = { store, url: resolved.url, isDirect: resolved.isDirect, price: newQuote.price };
     }
 
     drawer.reset();
