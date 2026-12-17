@@ -1,0 +1,24 @@
+{
+  "name": "landed",
+  "version": "1.0.0",
+  "description": "AU ↔ IN Price & Travel Comparator PWA — compare true landed prices across Australia, India, and AliExpress / Global.",
+  "type": "module",
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node --watch server.js"
+  },
+  "keywords": [
+    "pwa",
+    "australia",
+    "india",
+    "price-comparator",
+    "travel",
+    "shopping",
+    "aud",
+    "inr"
+  ],
+  "license": "MIT"
+}

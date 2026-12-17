@@ -1,0 +1,599 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Landed — AU ↔ IN Price &amp; Travel Comparator</title>
+  <meta name="description" content="Compare true landed prices across Australia (AUD), India (INR), and AliExpress / Global with AU TRS GST refunds, ABF A$900 customs tracking, and travel checks." />
+  <meta name="theme-color" content="#0F5C52" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Landed" />
+
+  <link rel="manifest" href="/manifest.webmanifest" />
+  <link rel="icon" type="image/svg+xml" href="/icons/icon.svg" />
+  <link rel="apple-touch-icon" href="/icons/icon-192.png" />
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+
+  <link rel="stylesheet" href="/css/styles.css" />
+</head>
+<body>
+  <!-- Single-Line Sticky Header -->
+  <header class="app-header">
+    <div class="header-inner">
+      <div class="brand">
+        <img src="/icons/icon.svg" alt="Landed emblem" class="brand-icon" width="28" height="28" />
+        <h1 class="brand-title">Landed</h1>
+        <span class="brand-route">AU ↔ IN</span>
+      </div>
+      <div class="header-actions">
+        <button type="button" id="header-fx-btn" class="fx-pill" title="Live exchange rate — tap to adjust in Engines">
+          <span id="header-fx-dot" class="fx-dot"></span>
+          <span id="header-fx-text">A$1 = ₹55.5</span>
+        </button>
+        <button type="button" id="theme-toggle-btn" class="icon-btn" aria-label="Toggle dark mode" title="Toggle light/dark mode">
+          <svg id="theme-icon-moon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+          <svg id="theme-icon-sun" class="hidden" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="app-main">
+    <!-- ================================================================
+         TAB 1: COMPARE
+         ================================================================ -->
+    <section id="tab-compare" class="tab-panel active" aria-label="Compare prices">
+      <!-- Universal Search & Link Input -->
+      <div class="card">
+        <form id="search-form" class="search-form" autocomplete="off">
+          <div class="search-input-wrap">
+            <label for="search-input" class="sr-only">Search product, service, or paste store link</label>
+            <input
+              id="search-input"
+              class="search-input"
+              type="text"
+              placeholder="Product, service, or paste store link…"
+              value="UGREEN 100W GaN Charger"
+            />
+            <button type="button" id="clear-search-btn" class="clear-input-btn" aria-label="Clear search">&times;</button>
+            <button type="button" id="paste-btn" class="paste-btn">Paste</button>
+          </div>
+
+          <div id="category-chips" class="chip-strip" role="radiogroup" aria-label="Product category"></div>
+
+          <div class="search-submit-row">
+            <button type="submit" id="compare-submit-btn" class="btn btn-primary btn-full">
+              Compare AU · IN · Global
+            </button>
+          </div>
+
+          <div class="sample-strip-label">Try a sample</div>
+          <div id="sample-chips" class="chip-strip" aria-label="Sample searches"></div>
+        </form>
+
+        <div id="engine-status-strip" class="engine-strip hidden" aria-live="polite"></div>
+        <div id="extract-notice" class="extract-notice hidden"></div>
+      </div>
+
+      <!-- 3-Way Verdict Banner -->
+      <article id="verdict-card" class="verdict-card" aria-live="polite">
+        <div class="verdict-top">
+          <div>
+            <span id="verdict-kicker" class="verdict-kicker">Best Value</span>
+            <h2 id="verdict-product" class="verdict-product">UGREEN Nexode 100W GaN Charger</h2>
+          </div>
+          <div id="verdict-pct-box" class="verdict-pct">
+            <span id="verdict-pct-num" class="verdict-pct-num">45%</span>
+            <span class="verdict-pct-label">Cheaper</span>
+          </div>
+        </div>
+        <div id="verdict-savings" class="verdict-savings"></div>
+        <div class="verdict-actions">
+          <button type="button" id="save-to-trip-btn" class="btn btn-primary btn-sm">+ Save to Trip List</button>
+          <button type="button" id="copy-summary-btn" class="btn btn-secondary btn-sm">Copy Summary</button>
+        </div>
+      </article>
+
+      <!-- 3 Editable Price Cards + AU TRS Toggle -->
+      <section class="card" aria-label="Editable regional prices">
+        <div class="card-header">
+          <div>
+            <h2 class="card-title">True Landed Price Breakdown</h2>
+            <p class="card-sub">Tap any price to edit live — includes card FX fee &amp; TRS</p>
+          </div>
+          <span id="price-source-badge" class="pill-tag est">Est. Benchmark</span>
+        </div>
+
+        <div class="price-cards">
+          <!-- Australia -->
+          <div class="price-card" id="card-au" data-region="au">
+            <div class="price-card-left">
+              <div class="price-region-row">
+                <span class="price-region-name">🇦🇺 Australia</span>
+                <span id="badge-au-best" class="pill-tag best hidden">Cheapest</span>
+              </div>
+              <div id="sub-au" class="price-sub-line">Retail AUD</div>
+            </div>
+            <div class="price-input-box">
+              <span class="currency-prefix">A$</span>
+              <input id="input-au" class="price-input" type="number" inputmode="decimal" step="0.01" min="0" placeholder="—" aria-label="Australia price in AUD" />
+            </div>
+          </div>
+
+          <!-- India -->
+          <div class="price-card" id="card-in" data-region="in">
+            <div class="price-card-left">
+              <div class="price-region-row">
+                <span class="price-region-name">🇮🇳 India</span>
+                <span id="badge-in-best" class="pill-tag best hidden">Cheapest</span>
+              </div>
+              <div id="sub-in" class="price-sub-line">Landed AUD after card FX fee</div>
+            </div>
+            <div class="price-input-box">
+              <span class="currency-prefix">₹</span>
+              <input id="input-in" class="price-input" type="number" inputmode="decimal" step="1" min="0" placeholder="—" aria-label="India price in INR" />
+            </div>
+          </div>
+
+          <!-- Global / AliExpress -->
+          <div class="price-card" id="card-global" data-region="global">
+            <div class="price-card-left">
+              <div class="price-region-row">
+                <span class="price-region-name">🌐 AliExpress / Global</span>
+                <span id="badge-global-best" class="pill-tag best hidden">Cheapest</span>
+              </div>
+              <div id="sub-global" class="price-sub-line">Ships to AU address (GST incl. ≤ A$1k)</div>
+            </div>
+            <div class="price-input-box">
+              <span class="currency-prefix">A$</span>
+              <input id="input-global" class="price-input" type="number" inputmode="decimal" step="0.01" min="0" placeholder="—" aria-label="AliExpress or Global price in AUD" />
+            </div>
+          </div>
+        </div>
+
+        <!-- AU TRS 10% GST Refund Toggle -->
+        <div class="trs-row">
+          <div class="trs-text">
+            <div class="trs-title">
+              AU TRS 10% GST Refund
+              <span id="trs-elig-badge" class="pill-tag">≥ A$300</span>
+            </div>
+            <div id="trs-desc" class="trs-desc">Refunds 1/11th GST at AU airport departure (single ABN ≥ A$300)</div>
+          </div>
+          <label class="switch">
+            <input type="checkbox" id="trs-toggle" />
+            <span class="slider"></span>
+          </label>
+        </div>
+      </section>
+
+      <!-- Ranked Store Price Leaderboard -->
+      <section class="card" aria-label="Ranked store price leaderboard">
+        <div class="card-header">
+          <div>
+            <h2 class="card-title">Where It’s Cheapest</h2>
+            <p class="card-sub">Ranked lowest → highest landed AUD</p>
+          </div>
+          <button type="button" id="toggle-add-quote-btn" class="btn btn-secondary btn-sm">+ Add Quote</button>
+        </div>
+
+        <!-- Inline + Add Quote Drawer -->
+        <form id="add-quote-drawer" class="add-quote-drawer hidden">
+          <div class="form-grid-2">
+            <div class="field">
+              <label for="aq-region">Region</label>
+              <select id="aq-region">
+                <option value="in">India (INR ₹)</option>
+                <option value="au">Australia (AUD A$)</option>
+                <option value="global">AliExpress / Global (AUD A$)</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="aq-tier">Store Tier</label>
+              <select id="aq-tier">
+                <option value="local">Local Shop</option>
+                <option value="amazon">Amazon</option>
+                <option value="major">Major Chain</option>
+                <option value="global">AliExpress &amp; Global</option>
+              </select>
+            </div>
+          </div>
+          <div class="form-grid-2">
+            <div class="field">
+              <label for="aq-store">Store / Shop Name</label>
+              <input id="aq-store" type="text" placeholder="e.g. Nehru Place / AliExpress" required />
+            </div>
+            <div class="field">
+              <label for="aq-price" id="aq-price-label">Price (INR ₹)</label>
+              <input id="aq-price" type="number" inputmode="decimal" step="any" min="0.01" placeholder="4500" required />
+            </div>
+          </div>
+          <div class="field">
+            <label for="aq-note">Note (optional)</label>
+            <input id="aq-note" type="text" placeholder="e.g. Cash quote, includes GST bill" />
+          </div>
+          <div class="key-actions-row">
+            <button type="submit" class="btn btn-primary btn-sm">Add to Ranking</button>
+            <button type="button" id="cancel-add-quote-btn" class="btn btn-secondary btn-sm">Cancel</button>
+          </div>
+        </form>
+
+        <!-- Tier Filter Chips -->
+        <div id="tier-filter-chips" class="chip-strip" role="tablist" aria-label="Filter leaderboard by store tier"></div>
+
+        <!-- Ranked List -->
+        <div id="leaderboard-list" class="leaderboard-list"></div>
+      </section>
+
+      <!-- 3-Column 1-Tap Store Launchers -->
+      <section class="card" aria-label="1-tap store launchers">
+        <div class="card-header">
+          <div>
+            <h2 class="card-title">1-Tap Store Launchers</h2>
+            <p class="card-sub" id="launchers-sub">Check live stock &amp; local prices for your search</p>
+          </div>
+        </div>
+        <div id="store-launchers-grid" class="launchers-grid"></div>
+      </section>
+
+      <!-- 4 Travel-Smart Check Tiles -->
+      <section class="card" aria-label="Travel-smart checks">
+        <div class="card-header">
+          <div>
+            <h2 class="card-title">Travel-Smart Checks</h2>
+            <p class="card-sub">AU ↔ IN warranty, compatibility, customs &amp; authenticity</p>
+          </div>
+        </div>
+        <div id="travel-checks-grid" class="checks-grid"></div>
+        <div id="grounded-sources-wrap" class="hidden" style="margin-top: 10px;">
+          <div class="sample-strip-label" style="margin-bottom: 6px;">Grounded Web Sources (Gemini)</div>
+          <div id="grounded-sources-list" class="sources-list"></div>
+        </div>
+      </section>
+    </section>
+
+    <!-- ================================================================
+         TAB 2: TRIP LIST
+         ================================================================ -->
+    <section id="tab-trip" class="tab-panel" aria-label="Trip shopping list and customs tracker">
+      <!-- ABF A$900 Duty-Free Concession Card -->
+      <article class="card">
+        <div class="abf-header">
+          <div>
+            <h2 class="card-title">ABF Duty-Free Concession</h2>
+            <p class="card-sub">A$900 per adult · Physical goods marked Buy in India</p>
+          </div>
+          <div class="adults-stepper" id="trip-adults-stepper" role="group" aria-label="Number of adult travellers">
+            <button type="button" class="adult-btn" data-adults="1">1</button>
+            <button type="button" class="adult-btn" data-adults="2">2</button>
+            <button type="button" class="adult-btn" data-adults="3">3</button>
+            <button type="button" class="adult-btn" data-adults="4">4</button>
+          </div>
+        </div>
+
+        <div class="abf-figures">
+          <span id="abf-used-val" class="abf-used">A$0</span>
+          <span id="abf-limit-val" class="abf-limit">of A$900 limit</span>
+        </div>
+        <div class="progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" id="abf-progress-bar">
+          <div id="abf-progress-fill" class="progress-fill" style="width: 0%"></div>
+        </div>
+        <div id="abf-note" class="abf-note"></div>
+        <div id="abf-warning" class="abf-alert hidden"></div>
+      </article>
+
+      <!-- KPI Summary -->
+      <div class="kpi-grid">
+        <div class="kpi-card">
+          <div class="kpi-label">Est. Savings</div>
+          <div id="kpi-savings" class="kpi-value positive">A$0</div>
+          <div class="kpi-sub">vs AU retail</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">India Spend</div>
+          <div id="kpi-india-aud" class="kpi-value">A$0</div>
+          <div id="kpi-india-inr" class="kpi-sub">₹0</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">AU / Online</div>
+          <div id="kpi-au-online" class="kpi-value">A$0</div>
+          <div class="kpi-sub">AU + Global</div>
+        </div>
+      </div>
+
+      <!-- Filters & Actions -->
+      <div class="card">
+        <div class="trip-toolbar">
+          <h2 class="card-title">Trip Items</h2>
+          <div style="display:flex; gap:6px; flex-wrap:wrap;">
+            <button type="button" id="open-quick-add-btn" class="btn btn-primary btn-sm">+ Quick Add</button>
+            <button type="button" id="export-trip-btn" class="btn btn-secondary btn-sm">Export</button>
+            <button type="button" id="import-trip-btn" class="btn btn-secondary btn-sm">Import</button>
+            <input type="file" id="import-trip-file" accept="application/json,.json" class="hidden" />
+          </div>
+        </div>
+        <div id="trip-filter-chips" class="chip-strip" style="margin-top: 10px;"></div>
+      </div>
+
+      <div id="trip-items-list" class="trip-list"></div>
+    </section>
+
+    <!-- ================================================================
+         TAB 3: GUIDE
+         ================================================================ -->
+    <section id="tab-guide" class="tab-panel" aria-label="In-store converter and travel buying guides">
+      <!-- Quick In-Store INR <-> AUD Converter -->
+      <article class="card">
+        <div class="card-header">
+          <div>
+            <h2 class="card-title">Quick In-Store INR ↔ AUD</h2>
+            <p class="card-sub" id="conv-sub">Mid-market + active card FX fee</p>
+          </div>
+          <span id="conv-fee-badge" class="pill-tag">0% FX Fee</span>
+        </div>
+
+        <div class="converter-grid">
+          <div class="field">
+            <label for="conv-inr">India Price (INR ₹)</label>
+            <input id="conv-inr" class="mono" type="number" inputmode="decimal" value="5000" min="0" />
+          </div>
+          <div class="converter-arrow" aria-hidden="true">⇄</div>
+          <div class="field">
+            <label for="conv-aud">Landed Cost (AUD A$)</label>
+            <input id="conv-aud" class="mono" type="number" inputmode="decimal" step="0.01" min="0" />
+          </div>
+        </div>
+
+        <div class="preset-row" id="conv-presets">
+          <button type="button" class="preset-btn" data-inr="500">₹500</button>
+          <button type="button" class="preset-btn" data-inr="2000">₹2,000</button>
+          <button type="button" class="preset-btn" data-inr="5000">₹5,000</button>
+          <button type="button" class="preset-btn" data-inr="15000">₹15,000</button>
+          <button type="button" class="preset-btn" data-inr="50000">₹50,000</button>
+        </div>
+
+        <div id="conv-breakdown" class="converter-result-bar"></div>
+      </article>
+
+      <!-- Practical AU -> IN Buying Guides -->
+      <div id="buying-guides-list" class="guide-accordion"></div>
+    </section>
+
+    <!-- ================================================================
+         TAB 4: ENGINES
+         ================================================================ -->
+    <section id="tab-engines" class="tab-panel" aria-label="Comparison engines and settings">
+      <!-- Live FX Rate & Manual Override -->
+      <article class="card">
+        <div class="engine-card-head">
+          <div>
+            <h2 class="card-title">Live AUD ↔ INR Exchange Rate</h2>
+            <p class="card-sub" id="fx-meta-line">Loading live rate…</p>
+          </div>
+          <button type="button" id="refresh-fx-btn" class="btn btn-secondary btn-sm">Refresh</button>
+        </div>
+
+        <div style="display:flex; align-items:baseline; justify-content:space-between; gap:10px; margin-bottom:10px;">
+          <div class="mono" style="font-size:1.35rem; font-weight:800;" id="fx-big-rate">1 AUD = ₹55.50</div>
+          <div class="mono" style="font-size:0.78rem; color:var(--text-muted);" id="fx-inverse-rate">₹100 = A$1.80</div>
+        </div>
+
+        <div class="form-grid-2">
+          <div class="field">
+            <label for="manual-fx-input">Manual FX Override (₹/A$)</label>
+            <input id="manual-fx-input" class="mono" type="number" inputmode="decimal" step="0.01" min="1" placeholder="Auto live" />
+          </div>
+          <div class="field" style="justify-content: flex-end;">
+            <label>&nbsp;</label>
+            <button type="button" id="clear-manual-fx-btn" class="btn btn-secondary btn-sm" style="height: 37px;">Use Live Rate</button>
+          </div>
+        </div>
+      </article>
+
+      <!-- Engine 1 -->
+      <article class="card">
+        <div class="engine-card-head">
+          <div>
+            <h2 class="card-title">Engine 1 — Built-in &amp; Open GitHub APIs</h2>
+            <p class="card-sub">No API keys required · Always on</p>
+          </div>
+          <span class="status-pill on">Always On</span>
+        </div>
+        <p style="margin:0; font-size:0.78rem; color:var(--text-secondary); line-height:1.45;">
+          Live FX via <code>fawazahmed0/exchange-api</code> CDN (Frankfurter &amp; ER-API fallbacks), URL price/title parser (JSON-LD, OpenGraph, Microlink &amp; slug fallback), category benchmarks, and 25+ 1-tap AU, India &amp; Global store launchers.
+        </p>
+      </article>
+
+      <!-- Engine 2: Gemini AI + Live Google Search Grounding -->
+      <article class="card">
+        <div class="engine-card-head">
+          <div>
+            <h2 class="card-title">Engine 2 — Gemini AI + Search Grounding</h2>
+            <p class="card-sub">Live AU, India, local shop &amp; AliExpress research (gemini-2.5-flash)</p>
+          </div>
+          <span id="gemini-status-pill" class="status-pill optional">Optional</span>
+        </div>
+        <div class="key-input-row">
+          <input id="gemini-key-input" type="password" placeholder="AIza… (free key from Google AI Studio)" autocomplete="off" />
+          <button type="button" id="toggle-gemini-vis" class="btn btn-secondary btn-sm">Show</button>
+        </div>
+        <div class="key-actions-row">
+          <button type="button" id="save-gemini-btn" class="btn btn-primary btn-sm">Save Key</button>
+          <button type="button" id="test-gemini-btn" class="btn btn-secondary btn-sm">Test Connection</button>
+          <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer" style="font-size:0.74rem; font-weight:700; margin-left:auto;">Get Free Key ↗</a>
+        </div>
+        <div id="gemini-test-msg" class="test-msg hidden"></div>
+      </article>
+
+      <!-- Engine 3: Google Shopping API -->
+      <article class="card">
+        <div class="engine-card-head">
+          <div>
+            <h2 class="card-title">Engine 3 — Google Shopping API</h2>
+            <p class="card-sub">3 parallel queries (AU, India, Global) with store-tier ranking</p>
+          </div>
+          <span id="shopping-status-pill" class="status-pill optional">Optional</span>
+        </div>
+        <div class="field" style="margin-bottom:8px;">
+          <label for="shopping-provider-select">Provider</label>
+          <select id="shopping-provider-select">
+            <option value="serper">Serper.dev (2,500 free queries)</option>
+            <option value="serpapi">SerpApi (100 free queries / mo)</option>
+          </select>
+        </div>
+        <div class="key-input-row">
+          <input id="shopping-key-input" type="password" placeholder="Paste Serper or SerpApi key" autocomplete="off" />
+          <button type="button" id="toggle-shopping-vis" class="btn btn-secondary btn-sm">Show</button>
+        </div>
+        <div class="key-actions-row">
+          <button type="button" id="save-shopping-btn" class="btn btn-primary btn-sm">Save Key</button>
+          <button type="button" id="test-shopping-btn" class="btn btn-secondary btn-sm">Test Connection</button>
+          <a href="https://serper.dev" target="_blank" rel="noopener noreferrer" style="font-size:0.74rem; font-weight:700; margin-left:auto;">Serper.dev ↗</a>
+        </div>
+        <div id="shopping-test-msg" class="test-msg hidden"></div>
+      </article>
+
+      <!-- Card Forex Fee & Travellers -->
+      <article class="card">
+        <h2 class="card-title">Card Forex Fee &amp; Travellers</h2>
+        <p class="card-sub">Applied to all India INR → AUD landed calculations &amp; ABF limit</p>
+
+        <div style="margin-top:10px;">
+          <div class="sample-strip-label" style="margin-bottom:4px;">Card FX Fee %</div>
+          <div class="preset-row" id="fx-fee-presets">
+            <button type="button" class="preset-btn" data-fee="0">0% Wise / Up / Macquarie</button>
+            <button type="button" class="preset-btn" data-fee="2">2%</button>
+            <button type="button" class="preset-btn" data-fee="3">3% Standard Bank</button>
+          </div>
+        </div>
+
+        <div class="form-grid-2" style="margin-top:10px;">
+          <div class="field">
+            <label for="custom-fee-input">Custom FX Fee (%)</label>
+            <input id="custom-fee-input" class="mono" type="number" inputmode="decimal" step="0.1" min="0" max="15" />
+          </div>
+          <div class="field">
+            <label for="engines-adults-select">Adult Travellers (ABF)</label>
+            <select id="engines-adults-select">
+              <option value="1">1 Adult (A$900)</option>
+              <option value="2">2 Adults (A$1,800)</option>
+              <option value="3">3 Adults (A$2,700)</option>
+              <option value="4">4 Adults (A$3,600)</option>
+            </select>
+          </div>
+        </div>
+      </article>
+
+      <!-- Install PWA Card -->
+      <article class="card">
+        <div class="engine-card-head">
+          <div>
+            <h2 class="card-title">Install Landed on Your Phone</h2>
+            <p class="card-sub">Works offline · Android Share → Landed from shopping apps</p>
+          </div>
+          <button type="button" id="pwa-install-btn" class="btn btn-terracotta btn-sm">Install App</button>
+        </div>
+        <p id="pwa-install-help" style="margin:0; font-size:0.76rem; color:var(--text-secondary); line-height:1.45;">
+          Install to your home screen to share links directly from Amazon, Flipkart, JB Hi-Fi, Myntra, or Chrome straight into Landed’s 3-way comparator.
+        </p>
+      </article>
+    </section>
+  </main>
+
+  <!-- Fixed 4-Tab Mobile Bottom Navigation -->
+  <nav class="bottom-nav" aria-label="Primary navigation">
+    <div class="bottom-nav-inner">
+      <button type="button" class="nav-btn active" data-tab="compare" aria-label="Compare tab">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 3h5v5"/><path d="M8 21H3v-5"/><path d="M21 3l-7 7"/><path d="M3 21l7-7"/><path d="M15 15l6 6"/><path d="M3 3l6 6"/></svg>
+        <span>Compare</span>
+      </button>
+      <button type="button" class="nav-btn" data-tab="trip" aria-label="Trip List tab">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/><rect x="9" y="3" width="6" height="4" rx="1"/><path d="M9 12h6"/><path d="M9 16h4"/></svg>
+        <span>Trip List</span>
+        <span id="nav-trip-badge" class="nav-badge hidden">0</span>
+      </button>
+      <button type="button" class="nav-btn" data-tab="guide" aria-label="Guide tab">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+        <span>Guide</span>
+      </button>
+      <button type="button" class="nav-btn" data-tab="engines" aria-label="Engines tab">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+        <span>Engines</span>
+        <span id="nav-engines-dot" class="nav-dot"></span>
+      </button>
+    </div>
+  </nav>
+
+  <!-- Quick Add Trip Item Modal -->
+  <div id="quick-add-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="qa-modal-title">
+    <div class="modal-sheet">
+      <div class="modal-head">
+        <h2 id="qa-modal-title">Add Item to Trip List</h2>
+        <button type="button" id="close-quick-add-btn" class="clear-input-btn" aria-label="Close modal">&times;</button>
+      </div>
+      <form id="quick-add-form" class="modal-form">
+        <div class="field">
+          <label for="qa-name">Product or Service Name</label>
+          <input id="qa-name" type="text" placeholder="e.g. Tailored Linen Shirts (x3)" required />
+        </div>
+        <div class="form-grid-2">
+          <div class="field">
+            <label for="qa-category">Category</label>
+            <select id="qa-category">
+              <option value="electronics">Electronics</option>
+              <option value="clothing">Clothing &amp; Shoes</option>
+              <option value="skincare">Skincare &amp; Meds</option>
+              <option value="services">Services &amp; Subs</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="qa-decision">Plan</label>
+            <select id="qa-decision">
+              <option value="in">Buy in India</option>
+              <option value="au">Buy in AU</option>
+              <option value="global">AliExpress / Global</option>
+              <option value="deciding">Deciding</option>
+            </select>
+          </div>
+        </div>
+        <div class="form-grid-2">
+          <div class="field">
+            <label for="qa-au">AU Price (AUD)</label>
+            <input id="qa-au" class="mono" type="number" inputmode="decimal" step="0.01" min="0" placeholder="0" />
+          </div>
+          <div class="field">
+            <label for="qa-in">India Price (INR)</label>
+            <input id="qa-in" class="mono" type="number" inputmode="decimal" step="1" min="0" placeholder="0" />
+          </div>
+        </div>
+        <div class="form-grid-2">
+          <div class="field">
+            <label for="qa-global">AliExpress / Global (AUD)</label>
+            <input id="qa-global" class="mono" type="number" inputmode="decimal" step="0.01" min="0" placeholder="Optional" />
+          </div>
+          <div class="field">
+            <label for="qa-note">Note</label>
+            <input id="qa-note" type="text" placeholder="Store / fitting tip" />
+          </div>
+        </div>
+        <label class="checkbox-row">
+          <input type="checkbox" id="qa-service" />
+          <span>Service consumed in India (excluded from ABF A$900 goods limit)</span>
+        </label>
+        <div class="key-actions-row" style="margin-top:4px;">
+          <button type="submit" class="btn btn-primary btn-full">Save to Trip List</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <script type="module" src="/js/app.js"></script>
+</body>
+</html>

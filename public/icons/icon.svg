@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#137064"/>
+      <stop offset="100%" stop-color="#0B473F"/>
+    </linearGradient>
+    <linearGradient id="accent" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#E0732F"/>
+      <stop offset="100%" stop-color="#C85A17"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="url(#bg)"/>
+  <!-- Subtle inner border frame -->
+  <rect x="28" y="28" width="456" height="456" rx="88" fill="none" stroke="#F7F5F0" stroke-opacity="0.14" stroke-width="4"/>
+  <!-- Stylized Price/Luggage Tag Silhouette -->
+  <path d="M138 112h156l82 82v198c0 16-13 28-28 28H166c-16 0-28-12-28-28V140c0-16 12-28 28-28z" fill="#F7F5F0"/>
+  <!-- Corner fold -->
+  <path d="M294 112v54c0 16 12 28 28 28h54l-82-82z" fill="#E3DDD0"/>
+  <!-- Terracotta tag eyelet -->
+  <circle cx="196" cy="170" r="18" fill="url(#accent)"/>
+  <circle cx="196" cy="170" r="7" fill="#F7F5F0"/>
+  <!-- Bidirectional AU <-> IN exchange arrows -->
+  <g stroke="#0F5C52" stroke-width="20" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <!-- Top arrow right -->
+    <line x1="184" y1="254" x2="324" y2="254"/>
+    <polyline points="292,224 324,254 292,284"/>
+  </g>
+  <g stroke="#C85A17" stroke-width="20" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <!-- Bottom arrow left -->
+    <line x1="328" y1="334" x2="188" y2="334"/>
+    <polyline points="220,304 188,334 220,364"/>
+  </g>
+</svg>
